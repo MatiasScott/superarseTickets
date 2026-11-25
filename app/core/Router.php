@@ -129,7 +129,7 @@ class Router
 				'updateStudentContact', 'updateProspect', 'updateStudentState',
 				'updateStudentTaskParticipants', 'updateStudentTaskResult',
 				'completeStudentTask', 'updateStudentNote', 'restoreProspect',
-				'bulkUpdateProspects', 'mergeProspects' => 'editar',
+				'bulkUpdateProspects', 'mergeProspects', 'linkExistingContactAsProspect' => 'editar',
 				'deleteStudentNote', 'softDeleteProspect', 'deleteModalidad' => 'eliminar',
 				'dashboard', 'interesados', 'estudiantes', 'estudiantesFilter',
 				'interesadosStudentsFilter', 'interesadosProspectsFilter',

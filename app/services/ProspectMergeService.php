@@ -10,11 +10,13 @@ final class ProspectMergeService
     public function find(string $email, string $phone, string $identity, int $exclude = 0): array
     {
         $email = strtolower(trim($email));
-        $identity = strtoupper(preg_replace('/[^A-Z0-9]/', '', $identity) ?? '');
+        $identity = preg_replace('/[^A-Z0-9]/', '', strtoupper($identity)) ?? '';
         $phone = trim($phone);
         if ($email === '' && $phone === '' && $identity === '') return [];
         $sql = 'SELECT DISTINCT c.id, c.nombre, c.apellido, c.cedula, c.email, c.estado,
-                       i.id AS interesado_id, i.carrera, i.modalidad, i.asesor, i.origen, i.estado_id,
+                       i.id AS interesado_id, i.deleted_at AS prospect_deleted_at, i.carrera, i.modalidad, i.asesor, i.origen, i.estado_id,
+                       (SELECT COUNT(*) FROM interesados ix WHERE ix.contacto_id=c.id) AS prospect_count,
+                       (SELECT COUNT(*) FROM estudiantes ex WHERE ex.contacto_id=c.id) AS student_count,
                        (SELECT GROUP_CONCAT(DISTINCT t.telefono SEPARATOR ", ") FROM telefonos_contacto t WHERE t.contacto_id=c.id) AS telefonos
                 FROM contactos c LEFT JOIN interesados i ON i.contacto_id=c.id
                 WHERE c.deleted_at IS NULL AND c.id <> :exclude AND (';
@@ -39,9 +41,14 @@ final class ProspectMergeService
     public function compare(int $primary, int $secondary): array
     {
         if ($primary <= 0 || $secondary <= 0 || $primary === $secondary) throw new RuntimeException('Selecciona dos contactos diferentes.');
-        $stmt=$this->db->prepare('SELECT c.*, i.id AS interesado_id, i.estado_id, i.asesor, i.origen, i.carrera, i.modalidad, i.provincia, i.ciudad FROM contactos c LEFT JOIN interesados i ON i.contacto_id=c.id WHERE c.id IN (?,?) AND c.deleted_at IS NULL');
+        $stmt=$this->db->prepare('SELECT c.*, i.id AS interesado_id, i.deleted_at AS prospect_deleted_at, i.estado_id, i.asesor, i.origen, i.carrera, i.modalidad, i.provincia, i.ciudad FROM contactos c LEFT JOIN interesados i ON i.contacto_id=c.id WHERE c.id IN (?,?) AND c.deleted_at IS NULL');
         $stmt->execute([$primary,$secondary]); $rows=[];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) $rows[(int)$row['id']]=$row;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $id=(int)$row['id'];
+            if (isset($rows[$id])) throw new RuntimeException('Hay varias fichas CRM para un contacto; requiere revisión individual.');
+            if (empty($row['interesado_id']) || $row['prospect_deleted_at'] !== null) throw new RuntimeException('Ambos contactos deben tener una ficha CRM no archivada.');
+            $rows[$id]=$row;
+        }
         if (!isset($rows[$primary],$rows[$secondary])) throw new RuntimeException('Los contactos deben estar activos.');
         foreach ([$primary,$secondary] as $id) {
             $rows[$id]['telefonos']=$this->values('telefonos_contacto','telefono',$id);
