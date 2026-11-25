@@ -41,10 +41,10 @@ class AttachmentProcessorService
             if (hash_equals((string) ($account['alias'] ?? ''), $alias)) { $validAccount = true; break; }
         }
         if (!$validAccount) { throw new InvalidArgumentException('Buzon no habilitado.'); }
-        // Máximo 5 MiB de contenido binario para esta primera versión.
-        if (strlen($encoded) > 6991000) { throw new InvalidArgumentException('Adjunto demasiado grande.'); }
+        // Máximo 10 MiB de contenido binario.
+        if (strlen($encoded) > 13981016) { throw new InvalidArgumentException('Adjunto demasiado grande.'); }
         $content = base64_decode($encoded, true);
-        if (!is_string($content) || $content === '' || strlen($content) > 5242880 ||
+        if (!is_string($content) || $content === '' || strlen($content) > 10485760 ||
             !hash_equals($sha, hash('sha256', $content))) {
             throw new InvalidArgumentException('Contenido o SHA-256 no coincide.');
         }

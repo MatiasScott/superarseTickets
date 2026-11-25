@@ -101,10 +101,19 @@ class InternalApiController extends Controller
             $this->jsonResponse(['ok' => false, 'error' => 'JSON required'], 415);
             return;
         }
-        // Límite del transporte JSON. Para archivos grandes usar un endpoint
-        // multipart/streaming separado, no aumentar este límite sin revisar PHP.
-        $raw = file_get_contents('php://input', false, null, 0, 8388609);
-        if (!is_string($raw) || strlen($raw) > 8388608) {
+        // Transporte acotado a 16 MiB JSON (10 MiB binarios).
+        $limit = trim((string) ini_get('memory_limit'));
+        if ($limit !== '-1') {
+            $unit = strtolower(substr($limit, -1));
+            $factor = ['k' => 1024, 'm' => 1048576, 'g' => 1073741824][$unit] ?? 1;
+            $available = (float) $limit * $factor - memory_get_usage(true);
+            if ($available < 100663296) {
+                $this->jsonResponse(['ok' => false, 'error' => 'Insufficient PHP memory for attachment transport'], 503);
+                return;
+            }
+        }
+        $raw = file_get_contents('php://input', false, null, 0, 16777217);
+        if (!is_string($raw) || strlen($raw) > 16777216) {
             $this->jsonResponse(['ok' => false, 'error' => 'Payload too large'], 413);
             return;
         }
