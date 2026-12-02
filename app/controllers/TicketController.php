@@ -465,7 +465,6 @@ class TicketController extends Controller
 			$stmtM->execute(['tid' => $ticketId]);
 			$mensajes = $stmtM->fetchAll() ?: [];
 			$mensajes = $this->hydrateMissingInlineImages($db, $ticketId, $mensajes);
-			$attachmentHashesByMessage = [];
 			$attachmentsByMessage = [];
 			$stmtAttach = $db->prepare("SELECT a.id, a.ticket_mensaje_id, a.filename_original, a.mime, a.size_bytes, a.is_inline, a.storage_path
 				FROM ticket_mensaje_adjuntos a
@@ -486,22 +485,7 @@ class TicketController extends Controller
 				$attachmentExists = $attachmentPath !== ''
 					&& is_file($attachmentPath);
 
-				// Evitar duplicados físicos dentro del mismo mensaje.
-				// No modificar ni eliminar archivos o registros históricos.
-				if ($attachmentExists) {
-					$attachmentHash = hash_file('sha256', $attachmentPath);
-
-					if ($attachmentHash !== false) {
-						$attachmentKey = $messageId . ':' . $attachmentHash;
-
-						if (isset($attachmentHashesByMessage[$attachmentKey])) {
-							continue;
-						}
-
-						$attachmentHashesByMessage[$attachmentKey] = true;
-					}
-				}
-
+				// Cada registro representa un adjunto; la identidad no es su hash.
 				$attachmentsByMessage[$messageId][] = [
 					'id' => (int) ($attRow['id'] ?? 0),
 					'filename' => (string) ($attRow['filename_original'] ?? 'Adjunto'),
