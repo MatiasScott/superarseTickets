@@ -59,6 +59,9 @@ RUN mkdir -p \
     /var/www/html/storage \
     /var/www/html/public/cci-attachments
 
+# ATLAS_PHP_LIMITS
+RUN echo 'memory_limit=256M' > /usr/local/etc/php/conf.d/99-atlas-limits.ini && echo 'post_max_size=40M' >> /usr/local/etc/php/conf.d/99-atlas-limits.ini && echo 'upload_max_filesize=25M' >> /usr/local/etc/php/conf.d/99-atlas-limits.ini
+
 EXPOSE 80
 
 CMD ["apache2-foreground"]
