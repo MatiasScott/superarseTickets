@@ -41,15 +41,16 @@ class AttachmentProcessorService
             if (hash_equals((string) ($account['alias'] ?? ''), $alias)) { $validAccount = true; break; }
         }
         if (!$validAccount) { throw new InvalidArgumentException('Buzon no habilitado.'); }
-        // Máximo 10 MiB de contenido binario.
-        if (strlen($encoded) > 13981016) { throw new InvalidArgumentException('Adjunto demasiado grande.'); }
+        // Máximo 25 MiB de contenido binario.
+        if (strlen($encoded) > 34952536) { throw new InvalidArgumentException('Adjunto demasiado grande.'); }
         $content = base64_decode($encoded, true);
-        if (!is_string($content) || $content === '' || strlen($content) > 10485760 ||
+        if (!is_string($content) || $content === '' || strlen($content) > 26214400 ||
             !hash_equals($sha, hash('sha256', $content))) {
             throw new InvalidArgumentException('Contenido o SHA-256 no coincide.');
         }
         $fullPath = null;
         $commitAttempted = false;
+        $queueId = null;
         $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare('SELECT q.*, m.cuenta_alias AS message_alias, m.graph_message_id AS message_graph_id,
@@ -112,6 +113,12 @@ class AttachmentProcessorService
             }
             $name = trim((string) ($job['nombre'] ?? 'adjunto.bin'));
             $mime = trim((string) ($job['mime_type'] ?? 'application/octet-stream'));
+            if (strtolower($mime) === 'message/rfc822') {
+                $name = preg_replace('/[\x00-\x1f\x7f\/\\\\]/u', '_', $name) ?: 'correo';
+                $name = substr(preg_replace('/\.eml$/i', '', $name), 0, 250);
+                while ($name !== '' && !preg_match('//u', $name)) { $name = substr($name, 0, -1); }
+                $name = ($name !== '' ? $name : 'correo') . '.eml';
+            }
             $ext = strtolower((string) pathinfo($name, PATHINFO_EXTENSION));
             // No usar rutas, nombres ni metadatos enviados por n8n para almacenar.
             $ext = preg_match('/^[a-z0-9]{1,12}$/', $ext) ? $ext : 'bin';
@@ -155,6 +162,12 @@ class AttachmentProcessorService
             try { if ($this->db->inTransaction()) { $this->db->rollBack(); $rolledBack = true; } }
             catch (Throwable $rollbackError) { error_log('n8n attachment rollback: ' . $rollbackError->getMessage()); }
             if (!$commitAttempted && $rolledBack && is_string($fullPath) && is_file($fullPath)) { @unlink($fullPath); }
+            if (!$commitAttempted && $rolledBack && $queueId !== null) {
+                try {
+                    $failure = $this->db->prepare('UPDATE cola_adjuntos SET intentos = intentos + 1, error = :error WHERE id = :id AND processor = "n8n" AND estado IN ("pendiente", "error")');
+                    $failure->execute(['id' => $queueId, 'error' => $e instanceof InvalidArgumentException ? 'Validacion de adjunto fallida' : 'Fallo de almacenamiento o integridad']);
+                } catch (Throwable $ignored) { error_log('n8n attachment: no se pudo registrar fallo'); }
+            }
             if ($commitAttempted || !$rolledBack) {
                 error_log('n8n attachment: estado transaccional incierto; conservar archivo para revision manual.');
             }

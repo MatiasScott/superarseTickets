@@ -101,23 +101,30 @@ class InternalApiController extends Controller
             $this->jsonResponse(['ok' => false, 'error' => 'JSON required'], 415);
             return;
         }
-        // Transporte acotado a 16 MiB JSON (10 MiB binarios).
+        // Transporte acotado a 36 MiB JSON (25 MiB binarios).
+        $length = filter_var($_SERVER['CONTENT_LENGTH'] ?? null, FILTER_VALIDATE_INT);
+        if ($length !== false && $length > 37748736) {
+            $this->jsonResponse(['ok' => false, 'error' => 'Payload too large'], 413);
+            return;
+        }
+        $required = ($length !== false && $length > 0 && $length <= 16777216) ? 100663296 : 201326592;
         $limit = trim((string) ini_get('memory_limit'));
         if ($limit !== '-1') {
             $unit = strtolower(substr($limit, -1));
             $factor = ['k' => 1024, 'm' => 1048576, 'g' => 1073741824][$unit] ?? 1;
             $available = (float) $limit * $factor - memory_get_usage(true);
-            if ($available < 100663296) {
+            if ($available < $required) {
                 $this->jsonResponse(['ok' => false, 'error' => 'Insufficient PHP memory for attachment transport'], 503);
                 return;
             }
         }
-        $raw = file_get_contents('php://input', false, null, 0, 16777217);
-        if (!is_string($raw) || strlen($raw) > 16777216) {
+        $raw = file_get_contents('php://input', false, null, 0, 37748737);
+        if (!is_string($raw) || strlen($raw) > 37748736) {
             $this->jsonResponse(['ok' => false, 'error' => 'Payload too large'], 413);
             return;
         }
         $payload = json_decode($raw, true);
+        unset($raw);
         if (!is_array($payload)) {
             $this->jsonResponse(['ok' => false, 'error' => 'Invalid JSON'], 400);
             return;

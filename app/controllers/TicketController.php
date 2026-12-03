@@ -1311,7 +1311,11 @@ class TicketController extends Controller
 			$allowInline = $mode === 'inline'
 				&& in_array($detectedMime, $inlineMimeTypes, true);
 
-			$disposition = $allowInline ? 'inline' : 'attachment';
+			if (strtolower((string) ($row['mime'] ?? '')) === 'message/rfc822' || strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'eml') {
+                $allowInline = false;
+                $detectedMime = 'application/octet-stream';
+            }
+            $disposition = $allowInline ? 'inline' : 'attachment';
 
 			// Utilizar el tamaño real del archivo, no el declarado en la BD.
 			$size = filesize($realFile);
