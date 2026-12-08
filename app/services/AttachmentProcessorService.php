@@ -175,9 +175,9 @@ class AttachmentProcessorService
         }
     }
 
-    public function processPending(int $limit = 20): array
+    public function processPending(int $limit = 20, ?array $recoveryIds = null): array
     {
-        $rows = $this->queue->claimPending($limit);
+        $rows = $this->queue->claimPending($limit, $recoveryIds);
         $stats = [
             'taken' => count($rows),
             'processed' => 0,

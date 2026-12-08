@@ -156,10 +156,16 @@ class AttachmentQueueService
         return $queued;
     }
 
-    public function claimPending(int $limit = 20): array
+    public function claimPending(int $limit = 20, ?array $recoveryIds = null): array
     {
         $limit = max(1, min(200, $limit));
 
+        $scope = ' AND intentos < 5';
+        if ($recoveryIds !== null) {
+            if (!$recoveryIds || count($recoveryIds) > 20) { throw new InvalidArgumentException('Lote invalido'); }
+            foreach ($recoveryIds as $id) { if (!is_int($id) || $id <= 0) { throw new InvalidArgumentException('ID invalido'); } }
+            $scope = ' AND estado = "error" AND id IN (' . implode(',', $recoveryIds) . ')';
+        }
         $this->db->beginTransaction();
 
         try {
@@ -167,7 +173,7 @@ class AttachmentQueueService
                 'SELECT *
              FROM cola_adjuntos
              WHERE processor = "php" AND estado IN ("pendiente", "error")
-               AND intentos < 5
+               ' . $scope . '
              ORDER BY id ASC
              LIMIT :lim
              FOR UPDATE'
